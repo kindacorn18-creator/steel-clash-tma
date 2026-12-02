@@ -1,0 +1,7 @@
+{
+  "name": "steel-clash-tma",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Steel Clash: Turbo Artillery — Tank Stars-style Telegram Mini Game (TADS + Telegram Stars ready)"
+}

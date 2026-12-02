@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Steel Clash: Turbo Artillery — 1P &amp; 2P Tank &amp; Car Battle</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://w.tads.me/widget.js" async></script>
+  <style>
+    :root {
+      --background: #0b1120;
+      --foreground: #f8fafc;
+      --card: #111827;
+      --card-foreground: #f8fafc;
+      --primary: #f59e0b;
+      --primary-foreground: #090d16;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --muted: #1e293b;
+      --muted-foreground: #94a3b8;
+      --border: #293548;
+    }
+    html.light {
+      --background: #f1f5f9;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --card-foreground: #0f172a;
+      --primary: #d97706;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #0f172a;
+      --muted: #e2e8f0;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .canvas-shell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1040 / 490;
+      max-height: calc(100vh - 255px);
+      min-height: 220px;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes pulseCta {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .pulse-cta { animation: pulseCta 1.6s ease-in-out infinite; }
+    .touch-btn { touch-action: none; }
+    .touch-btn:active { transform: scale(0.95); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="max-w-6xl mx-auto px-2.5 sm:px-5 py-2 space-y-2 min-w-0">
+
+    <!-- Top Compact HUD -->
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-[var(--card)] border border-[var(--border)] rounded-xl px-2.5 sm:px-3 py-2">
+      <!-- Left: Mode (1P / 2P), Stage, Quick Vehicle Switcher -->
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <button id="btnMode" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 text-xs font-extrabold transition cursor-pointer" title="Switch between 1P Campaign & 2P Local PvP">
+          <span id="hudModeLabel">🤖 1P</span>
+        </button>
+        <button id="btnStages" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold transition cursor-pointer">
+          <span>🗺️</span>
+          <span id="hudStage">Stage 1/15</span>
+        </button>
+        <button id="btnSwitchVeh" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-extrabold transition cursor-pointer" title="Change Tank / Car">
+          <span id="hudVehBtn">🛡️ IRON WOLF ▾</span>
+        </button>
+      </div>
+
+      <!-- Center: HP Bars & Active Turn Pill -->
+      <div class="flex items-center gap-2">
+        <div class="text-right">
+          <div id="hudP1Name" class="text-xs font-extrabold text-emerald-500 leading-tight truncate max-w-[96px] sm:max-w-[130px]">IRON WOLF</div>
+          <div class="w-16 sm:w-28 h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div id="hudP1Hp" class="h-full bg-emerald-500 transition-all duration-200" style="width:100%"></div>
+          </div>
+        </div>
+        <div id="hudTurnPill" class="px-2 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-black whitespace-nowrap">
+          YOUR TURN
+        </div>
+        <div class="text-left">
+          <div id="hudP2Name" class="text-xs font-extrabold text-rose-500 leading-tight truncate max-w-[96px] sm:max-w-[130px]">AI TANK</div>
+          <div class="w-16 sm:w-28 h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div id="hudP2Hp" class="h-full bg-rose-500 transition-all duration-200" style="width:100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Garage/Coins, Free Ad Coins, Restart, Mute -->
+      <div class="flex items-center gap-1.5">
+        <button id="btnGarage" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-extrabold transition cursor-pointer">
+          <span>🔧</span>
+          <span id="hudCoins" class="font-mono tabular-nums">260</span>
+          <span class="hidden sm:inline">• Garage</span>
+        </button>
+        <button id="btnHudAd" type="button" class="px-2 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-extrabold transition cursor-pointer" title="Watch Ad for +120 Free Coins">🎬 +120🪙</button>
+        <button id="btnInvite" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold transition cursor-pointer" title="Invite Friends (+120 Coins)">🎁</button>
+        <button id="btnRestart" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold transition cursor-pointer" title="Restart Match (R)">🔄</button>
+        <button id="btnMute" type="button" class="px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold transition cursor-pointer" title="Sound (M)">🔊</button>
+      </div>
+    </header>
+
+    <!-- Main Battle Canvas -->
+    <main class="relative">
+      <div class="canvas-shell border border-[var(--border)] shadow-sm">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Aim & Wind Readout -->
+        <div class="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1.5">
+          <div class="px-2 py-1 rounded-lg bg-black/55 text-white text-xs font-mono font-bold backdrop-blur-sm border border-white/15">
+            🎯 <span id="roAngle" class="text-amber-300">42°</span> • <span id="roPower" class="text-sky-300">68%</span> • ⛽ <span id="roFuel" class="text-emerald-300">100%</span>
+          </div>
+          <div id="roWind" class="px-2 py-1 rounded-lg bg-black/55 text-white text-xs font-bold backdrop-blur-sm border border-white/15">
+            🌬️ Calm
+          </div>
+        </div>
+
+        <div id="dragTip" class="pointer-events-none absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/55 text-white text-xs font-medium backdrop-blur-sm">
+          👆 Drag anywhere on screen to aim, then tap FIRE!
+        </div>
+
+        <!-- Overlay Modal Container -->
+        <div id="overlayBackdrop" class="hidden absolute inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-3 z-20">
+          <div id="overlayCard" class="animate-pop w-full max-w-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-full overflow-y-auto">
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Mobile-Ergonomic Bottom Control Deck -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5 space-y-2.5">
+      <!-- Row 1: Weapon Selector Strip -->
+      <div id="weaponBar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+
+      <!-- Row 2: Precision Angle & Power Sliders -->
+      <div class="grid grid-cols-2 gap-3 px-0.5">
+        <label class="flex flex-col gap-0.5 text-xs text-[var(--muted-foreground)]">
+          <span class="flex justify-between font-bold"><span>Angle</span><span id="lblAngle" class="font-mono text-[var(--foreground)]">42°</span></span>
+          <input id="rngAngle" type="range" min="5" max="85" value="42" class="accent-[var(--primary)] w-full h-5 cursor-pointer" />
+        </label>
+        <label class="flex flex-col gap-0.5 text-xs text-[var(--muted-foreground)]">
+          <span class="flex justify-between font-bold"><span>Power</span><span id="lblPower" class="font-mono text-[var(--foreground)]">68%</span></span>
+          <input id="rngPower" type="range" min="18" max="100" value="68" class="accent-[var(--primary)] w-full h-5 cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Row 3: THUMB ZONE (Huge Easy-to-Reach Left/Right Drive on Left Thumb + Big FIRE on Right Thumb!) -->
+      <div class="flex items-stretch justify-between gap-2.5 pt-0.5">
+        <!-- Left Thumb: Drive Left & Right + Fuel Gauge -->
+        <div class="flex flex-col gap-1 flex-1 max-w-[230px]">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnMoveLeft" type="button" class="touch-btn h-13 sm:h-14 py-2.5 rounded-xl bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-black text-sm flex items-center justify-center gap-1 cursor-pointer shadow-sm" aria-label="Move Left">
+              <span>◀</span><span>LEFT</span>
+            </button>
+            <button id="btnMoveRight" type="button" class="touch-btn h-13 sm:h-14 py-2.5 rounded-xl bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-black text-sm flex items-center justify-center gap-1 cursor-pointer shadow-sm" aria-label="Move Right">
+              <span>RIGHT</span><span>▶</span>
+            </button>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
+            <div id="fuelBarFill" class="h-full bg-emerald-500 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Right Thumb: BIG FIRE BUTTON -->
+        <button id="btnFire" type="button" class="touch-btn flex-1 max-w-[210px] py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-base tracking-wide shadow-md transition cursor-pointer flex items-center justify-center gap-1.5">
+          <span>🔥</span><span>FIRE!</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ==================== TELEGRAM MINI APP & MONETIZATION CONFIG ====================
+  // Update BOT_USERNAME and TADS_WIDGET_ID after creating your bot & TADS fullscreen widget
+  const TMA_CONFIG = {
+    BOT_USERNAME: 'YourSteelClashBot',   // Without @
+    APP_SHORT_NAME: 'play',              // Mini App short name from @BotFather /newapp
+    TADS_WIDGET_ID: 0,                   // Numeric Widget ID from https://tads.me (Fullscreen)
+    TADS_DEBUG: false,                   // Set true only while testing TADS ads
+    DEV_TEST_MODE: false                 // Set true to test rewards locally without Telegram
+  };
+
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    try {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+      if (tg.colorScheme === 'light') document.documentElement.classList.add('light');
+      tg.onEvent('themeChanged', () => {
+        document.documentElement.classList.toggle('light', tg.colorScheme === 'light');
+        window.dispatchEvent(new Event('themechange'));
+      });
+    } catch {}
+  }
+
+  const TMA = {
+    userId: (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'guest',
+    haptic(type = 'light') {
+      try {
+        if (!tg || !tg.HapticFeedback) return;
+        if (type === 'win') tg.HapticFeedback.notificationOccurred('success');
+        else if (type === 'lose') tg.HapticFeedback.notificationOccurred('error');
+        else tg.HapticFeedback.impactOccurred(type);
+      } catch {}
+    },
+    inviteFriend(onBonus) {
+      const shareUrl = 'https://t.me/' + TMA_CONFIG.BOT_USERNAME + '/' + TMA_CONFIG.APP_SHORT_NAME + '?startapp=ref_' + this.userId;
+      const text = '💥 Challenge me in Steel Clash: Turbo Artillery! 6 Combat Cars & Tanks + 2P PvP!';
+      const link = 'https://t.me/share/url?url=' + encodeURIComponent(shareUrl) + '&text=' + encodeURIComponent(text);
+      if (tg && typeof tg.openTelegramLink === 'function') tg.openTelegramLink(link);
+      else window.open(link, '_blank');
+      if (onBonus) onBonus();
+    },
+    async buyStarsPack(item, onSuccess) {
+      if (TMA_CONFIG.DEV_TEST_MODE) { onSuccess(); return; }
+      if (!tg || typeof tg.openInvoice !== 'function') {
+        alert('Open this game inside Telegram to purchase with Telegram Stars.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/create-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: this.userId, item })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.invoiceUrl) throw new Error(data.error || 'Could not create invoice');
+        tg.openInvoice(data.invoiceUrl, (status) => {
+          if (status === 'paid') { TMA.haptic('win'); onSuccess(); }
+        });
+      } catch (err) {
+        alert('Stars checkout failed: ' + (err && err.message ? err.message : 'Unknown error'));
+      }
+    }
+  };
+
+  // =========================================================================
+  // 1. 6 VARIED VEHICLES (TANKS & CARS!), PAINTS & 15 UNIQUE WEAPONS
+  // =========================================================================
+  const WORLD_W = 1040;
+  const WORLD_H = 490;
+  const GRAVITY = 560;
+  const STORAGE_KEY = 'steel_clash_en_v1';
+
+  const PAINTS = {
+    default: { id: 'default', name: 'Factory',     price: 0,   primary: null,      accent: null },
+    desert:  { id: 'desert',  name: 'Desert Camo', price: 150, primary: '#d97706', accent: '#fde68a' },
+    neon:    { id: 'neon',    name: 'Cyber Neon',  price: 260, primary: '#0891b2', accent: '#67e8f9' },
+    crimson: { id: 'crimson', name: 'Crimson Ops', price: 320, primary: '#dc2626', accent: '#fca5a5' },
+    gold:    { id: 'gold',    name: 'Sultan Gold', price: 500, primary: '#eab308', accent: '#fef08a' }
+  };
+
+  const WEAPONS = {
+    shell:   { id: 'shell',   name: 'Cannon',       icon: '💣', dmg: 26, rad: 40, speedMult: 1.0,  ammo: Infinity, color: '#fde047', kind: 'normal',   desc: 'Standard artillery shell (unlimited ammo).' },
+    split:   { id: 'split',   name: 'Splitter 3x',  icon: '🔱', dmg: 18, rad: 34, speedMult: 1.0,  ammo: 3,        color: '#fb923c', kind: 'split',    desc: 'Splits into 3 shells right at peak arc!' },
+    bunker:  { id: 'bunker',  name: 'Crater Drill', icon: '🕳️', dmg: 32, rad: 64, speedMult: 0.96, ammo: 2,        color: '#a78bfa', kind: 'dig',      desc: 'Blasts a deep crater to drop enemies down!' },
+    nuke:    { id: 'nuke',    name: 'Mini Nuke',    icon: '☢️', dmg: 52, rad: 88, speedMult: 0.92, ammo: 1,        color: '#4ade80', kind: 'nuke',     desc: 'Massive nuclear explosion with huge blast radius!' },
+    bounce:  { id: 'bounce',  name: 'Bouncer 3x',   icon: '🏀', dmg: 30, rad: 44, speedMult: 0.95, ammo: 3,        color: '#facc15', kind: 'bounce',   desc: 'Bounces 3 times across hills before detonating!' },
+    napalm:  { id: 'napalm',  name: 'Napalm Fire',  icon: '🔥', dmg: 22, rad: 48, speedMult: 0.98, ammo: 2,        color: '#f97316', kind: 'napalm',   desc: 'Explodes into 4 scorching fire bursts!' },
+    barrage: { id: 'barrage', name: 'Salvo 4x',     icon: '🚀', dmg: 14, rad: 30, speedMult: 1.02, ammo: 2,        color: '#fb7185', kind: 'salvo',    desc: 'Launches 4 rapid rockets in a single turn!' },
+    homing:  { id: 'homing',  name: 'Homing',       icon: '🎯', dmg: 38, rad: 50, speedMult: 0.96, ammo: 2,        color: '#ef4444', kind: 'homing',   desc: 'Curves mid-air to lock onto enemy vehicles!' },
+    cluster: { id: 'cluster', name: 'Cluster Rain', icon: '🌧️', dmg: 16, rad: 34, speedMult: 0.98, ammo: 2,        color: '#fbbf24', kind: 'cluster',  desc: 'Bursts into 5 mini bombs raining over the area!' },
+    rail:    { id: 'rail',    name: 'Railgun',      icon: '⚡', dmg: 34, rad: 38, speedMult: 1.32, ammo: 3,        color: '#38bdf8', kind: 'rail',     desc: 'Ultra-fast flat trajectory, ignores wind!' },
+    tesla:   { id: 'tesla',   name: 'Tesla Storm',  icon: '⛓️', dmg: 36, rad: 62, speedMult: 1.0,  ammo: 2,        color: '#c084fc', kind: 'tesla',    desc: 'Wide electric shockwave that zaps nearby foes!' },
+    cryo:    { id: 'cryo',    name: 'Cryo Freeze',  icon: '❄️', dmg: 28, rad: 56, speedMult: 1.0,  ammo: 2,        color: '#67e8f9', kind: 'cryo',     desc: 'Freezes enemy (-30% damage & cuts fuel next turn)!' },
+    saw:     { id: 'saw',     name: 'Rolling Saw',  icon: '⚙️', dmg: 36, rad: 44, speedMult: 0.95, ammo: 2,        color: '#e2e8f0', kind: 'saw',      desc: 'Lands on terrain and rolls over hills toward enemy!' },
+    orbital: { id: 'orbital', name: 'Sky Laser',    icon: '🛰️', dmg: 50, rad: 66, speedMult: 1.02, ammo: 1,        color: '#38bdf8', kind: 'orbital',  desc: 'Calls down a massive vertical satellite beam!' },
+    nova:    { id: 'nova',    name: 'Omega Nova',   icon: '🌟', dmg: 58, rad: 92, speedMult: 0.98, ammo: 1,        color: '#fef08a', kind: 'nuke',     desc: 'Devastating plasma shockwave exclusive to Hover-Tank!' }
+  };
+
+  const VEHICLES = {
+    tank: {
+      id: 'tank', name: 'IRON WOLF', category: 'Battle Tank', emoji: '🛡️',
+      price: 0, hp: 120, fuel: 95, speed: 95,
+      color: '#4d7c0f', accent: '#bef264',
+      weapons: ['shell', 'split', 'bunker', 'nuke'],
+      desc: 'Balanced armored tank equipped with Mini Nuke & Splitter 3x.'
+    },
+    buggy: {
+      id: 'buggy', name: 'SAND VIPER', category: 'Desert Buggy', emoji: '🏎️',
+      price: 220, hp: 105, fuel: 160, speed: 148,
+      color: '#d97706', accent: '#fde047',
+      weapons: ['shell', 'bounce', 'napalm', 'barrage'],
+      desc: 'Ultra-fast off-road war car with huge fuel tank, Bouncer & Napalm!'
+    },
+    rocket_truck: {
+      id: 'rocket_truck', name: 'KATYUSHA-X', category: 'Rocket Truck', emoji: '🚚',
+      price: 380, hp: 118, fuel: 115, speed: 110,
+      color: '#334155', accent: '#fb7185',
+      weapons: ['shell', 'barrage', 'homing', 'cluster'],
+      desc: '6-wheel military MLRS truck armed with Homing Missiles & Cluster Rain.'
+    },
+    humvee: {
+      id: 'humvee', name: 'CYBER HUMVEE', category: 'Armored SUV', emoji: '🚙',
+      price: 520, hp: 132, fuel: 140, speed: 128,
+      color: '#0369a1', accent: '#38bdf8',
+      weapons: ['shell', 'rail', 'tesla', 'cryo'],
+      desc: 'Electric combat SUV firing wind-proof Railguns, Tesla & Cryo bombs.'
+    },
+    monster: {
+      id: 'monster', name: 'CRUSHER 4X4', category: 'Monster Truck', emoji: '🚜',
+      price: 680, hp: 162, fuel: 128, speed: 120,
+      color: '#b91c1c', accent: '#fb923c',
+      weapons: ['shell', 'saw', 'napalm', 'bunker'],
+      desc: 'Colossal spiked Monster Truck with max armor & Rolling Saw blades!'
+    },
+    hover: {
+      id: 'hover', name: 'VALKYRIE-X', category: 'Hover-Tank', emoji: '🛸',
+      price: 900, hp: 150, fuel: 170, speed: 152,
+      color: '#6d28d9', accent: '#e879f9',
+      weapons: ['shell', 'rail', 'orbital', 'nova'],
+      desc: 'Elite floating sci-fi craft with Sky Satellite Laser & Omega Nova!'
+    }
+  };
+  const VEHICLE_KEYS = Object.keys(VEHICLES);
+
+  const BIOMES = [
+    { name: 'Green Valley',    skyL: ['#38bdf8', '#bae6fd', '#e0f2fe'], skyD: ['#0f172a', '#1e3a5f', '#3b6d8c'], top: '#22c55e', dirt: '#5c4033', hillAmp: 50 },
+    { name: 'Sahara Dunes',    skyL: ['#f97316', '#fdba74', '#fef3c7'], skyD: ['#2c1623', '#7c2d12', '#c26d2d'], top: '#f59e0b', dirt: '#78350f', hillAmp: 60 },
+    { name: 'Glacier Peak',    skyL: ['#2563eb', '#93c5fd', '#eff6ff'], skyD: ['#0c1933', '#1e3a8a', '#3b82f6'], top: '#e0f2fe', dirt: '#475569', hillAmp: 70 },
+    { name: 'Magma Crater',    skyL: ['#7f1d1d', '#dc2626', '#fb923c'], skyD: ['#1c0606', '#450a0a', '#9a3412'], top: '#ea580c', dirt: '#292524', hillAmp: 64 },
+    { name: 'Cyber City Night',skyL: ['#1e1b4b', '#4338ca', '#c026d3'], skyD: ['#09091a', '#1e1b4b', '#581c87'], top: '#38bdf8', dirt: '#1e293b', hillAmp: 56 }
+  ];
+
+  const STAGES = Array.from({ length: 15 }, (_, i) => {
+    const n = i + 1;
+    const biomeIdx = Math.floor(i / 3) % BIOMES.length;
+    const isBoss = n % 5 === 0;
+    const order = ['tank', 'buggy', 'rocket_truck', 'humvee', 'monster', 'hover'];
+    const enemyVeh = isBoss ? order[Math.min(5, Math.floor(n / 3))] : order[i % order.length];
+    return {
+      id: n, biomeIdx, isBoss, enemyVeh,
+      enemyName: isBoss ? `☠️ BOSS ${VEHICLES[enemyVeh].name}` : `AI ${VEHICLES[enemyVeh].name}`,
+      hpMult: 0.72 + n * 0.09 + (isBoss ? 0.35 : 0),
+      dmgMult: 0.68 + n * 0.055 + (isBoss ? 0.14 : 0),
+      accuracy: Math.max(0.18, 1.0 - n * 0.055),
+      windMax: n < 3 ? 0 : Math.min(8, Math.floor(n * 0.6)),
+      rewardCoins: 65 + n * 18 + (isBoss ? 90 : 0)
+    };
+  });
+
+  // =========================================================================
+  // 2. SAVE STATE & COMMERCIAL UPGRADE ENGINE
+  // =========================================================================
+  const DEFAULT_SAVE = {
+    coins: 260,
+    unlockedStage: 1,
+    demoUnlockAll: false,
+    ownedVehicles: ['tank'],
+    selectedVehicle: 'tank',
+    p2Vehicle: 'buggy',
+    pvpBiome: 0,
+    ownedPaints: ['default'],
+    selectedPaint: 'default',
+    upgrades: {},
+    vipPack: false,
+    muted: false
+  };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...DEFAULT_SAVE, ownedVehicles: ['tank'], ownedPaints: ['default'], upgrades: {} };
+      const p = JSON.parse(raw);
+      return {
+        ...DEFAULT_SAVE, ...p,
+        ownedVehicles: Array.isArray(p.ownedVehicles) && p.ownedVehicles.length ? p.ownedVehicles : ['tank'],
+        ownedPaints: Array.isArray(p.ownedPaints) && p.ownedPaints.length ? p.ownedPaints : ['default'],
+        upgrades: p.upgrades || {}
+      };
+    } catch {
+      return { ...DEFAULT_SAVE, ownedVehicles: ['tank'], ownedPaints: ['default'], upgrades: {} };
+    }
+  }
+  let save = loadSave();
+  function persistSave() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch {} }
+
+  function getUpgrades(vId) {
+    if (!save.upgrades[vId]) save.upgrades[vId] = { hp: 0, dmg: 0, rad: 0, fuel: 0 };
+    return save.upgrades[vId];
+  }
+  function getVehicleStats(vId, useUpgrades = true) {
+    const base = VEHICLES[vId] || VEHICLES.tank;
+    const u = useUpgrades ? getUpgrades(vId) : { hp: 0, dmg: 0, rad: 0, fuel: 0 };
+    return {
+      hp: Math.round(base.hp * (1 + u.hp * 0.16)),
+      dmgMult: 1 + u.dmg * 0.15,
+      radMult: 1 + u.rad * 0.10,
+      fuel: Math.round(base.fuel * (1 + u.fuel * 0.18)),
+      speed: base.speed * (1 + u.fuel * 0.08)
+    };
+  }
+
+  // =========================================================================
+  // 3. PROCEDURAL WEB AUDIO SFX
+  // =========================================================================
+  const SFX = (() => {
+    let ctx = null;
+    function ac() {
+      if (save.muted) return null;
+      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+    function osc(f1, f2, dur, type = 'triangle', vol = 0.12, delay = 0) {
+      const c = ac(); if (!c) return;
+      const t = c.currentTime + delay;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(Math.max(35, f1), t);
+      if (f2 !== f1) o.frequency.exponentialRampToValueAtTime(Math.max(35, f2), t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    }
+    function noise(dur, vol = 0.2, freq = 800) {
+      const c = ac(); if (!c) return;
+      const t = c.currentTime;
+      const n = Math.max(1, Math.floor(c.sampleRate * dur));
+      const b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      const s = c.createBufferSource(); s.buffer = b;
+      const f = c.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(90, t + dur);
+      const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+    }
+    return {
+      fire(kind) {
+        if (kind === 'rail' || kind === 'orbital') osc(1100, 260, 0.16, 'sawtooth', 0.14);
+        else if (kind === 'tesla') osc(920, 380, 0.14, 'triangle', 0.14);
+        else { osc(180, 58, 0.18, 'sawtooth', 0.18); noise(0.14, 0.16, 1100); }
+      },
+      boom(big = false) {
+        osc(big ? 95 : 135, 28, big ? 0.48 : 0.26, 'sawtooth', big ? 0.26 : 0.18);
+        noise(big ? 0.5 : 0.26, big ? 0.3 : 0.2, big ? 620 : 950);
+      },
+      bounce() { osc(360, 520, 0.07, 'sine', 0.1); },
+      coin() { osc(880, 1320, 0.12, 'triangle', 0.12); osc(1320, 1760, 0.14, 'triangle', 0.1, 0.06); },
+      win() { [523, 659, 784, 1046].forEach((f, i) => osc(f, f * 1.02, 0.22, 'triangle', 0.15, i * 0.09)); },
+      lose() { [330, 294, 247, 196].forEach((f, i) => osc(f, f * 0.96, 0.22, 'sawtooth', 0.11, i * 0.12)); }
+    };
+  })();
+
+  // =========================================================================
+  // 4. BATTLE STATE (1P CAMPAIGN & 2P LOCAL PVP!)
+  // =========================================================================
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let isLightTheme = document.documentElement.classList.contains('light');
+  window.addEventListener('themechange', () => { isLightTheme = document.documentElement.classList.contains('light'); });
+
+  const battle = {
+    mode: '1p', // '1p' | '2p'
+    stageIdx: Math.max(0, Math.min(STAGES.length - 1, save.unlockedStage - 1)),
+    biomeIdx: 0,
+    terrain: new Float32Array(WORLD_W + 1),
+    wind: 0,
+    turn: 'player', // 'player' | 'shooting' | 'player2' | 'p2_shooting' | 'enemy_think' | 'enemy_shooting' | 'won' | 'lost'
+    turnCount: 0,
+    aiTimer: 0,
+    postShotTimer: 0,
+    player: null,
+    enemy: null, // Player 2 in 2P mode, AI in 1P mode
+    shells: [],
+    particles: [],
+    blastRings: [],
+    beams: [],
+    popups: [],
+    airdrops: [],
+    bannerText: '',
+    bannerTimer: 0,
+    shakeTime: 0,
+    shakeMag: 0,
+    time: 0,
+    draggingAim: false,
+    moveDir: 0,
+    reviveUsed: false
+  };
+
+  function isHumanTurn() {
+    return battle.turn === 'player' || battle.turn === 'player2';
+  }
+  function getActiveUnit() {
+    return battle.turn === 'player2' ? battle.enemy : battle.player;
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(320, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(160, Math.floor(rect.height * dpr));
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function generateTerrain(biomeIdx, seedNum) {
+    const bm = BIOMES[biomeIdx];
+    const seed = seedNum * 17.3;
+    for (let x = 0; x <= WORLD_W; x++) {
+      const nx = x / WORLD_W;
+      const h1 = Math.sin(nx * Math.PI * 2.2 + seed) * bm.hillAmp * 0.65;
+      const h2 = Math.sin(nx * Math.PI * 5.3 + seed * 1.7) * bm.hillAmp * 0.32;
+      const midBoost = Math.sin(nx * Math.PI) * 30;
+      battle.terrain[x] = Math.max(205, Math.min(440, 370 - midBoost - h1 - h2));
+    }
+  }
+
+  function getTerrainY(x) { return battle.terrain[Math.max(0, Math.min(WORLD_W, Math.round(x)))]; }
+  function getTerrainAngle(x) {
+    return Math.max(-0.55, Math.min(0.55, Math.atan2(getTerrainY(x + 16) - getTerrainY(x - 16), 32)));
+  }
+
+  function carveCrater(cx, cy, radius) {
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const x1 = Math.min(WORLD_W, Math.ceil(cx + radius));
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const chord = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      const floorY = cy + chord * 0.8;
+      if (battle.terrain[x] < floorY) battle.terrain[x] = Math.min(476, floorY);
+    }
+  }
+
+  function createUnit(vId, isLeft, opts = {}) {
+    const def = VEHICLES[vId] || VEHICLES.tank;
+    const stats = opts.aiStage ? {
+      hp: Math.round(def.hp * opts.aiStage.hpMult),
+      dmgMult: opts.aiStage.dmgMult,
+      radMult: 1.0,
+      fuel: def.fuel,
+      speed: def.speed
+    } : getVehicleStats(vId, !opts.fairPvp);
+
+    const x = isLeft ? 150 : (WORLD_W - 150);
+    const ammo = {};
+    def.weapons.forEach(wId => { ammo[wId] = WEAPONS[wId].ammo; });
+
+    return {
+      vId, isLeft,
+      name: opts.label || def.name,
+      x, y: getTerrainY(x), angle: 0,
+      aimDeg: 42, power: 68,
+      selectedWepIdx: 0,
+      hp: stats.hp, maxHp: stats.hp,
+      dmgMult: stats.dmgMult,
+      radMult: stats.radMult,
+      fuel: stats.fuel, maxFuel: stats.fuel,
+      speed: stats.speed,
+      ammo,
+      frozenTurns: 0,
+      hitFlash: 0,
+      recoil: 0,
+      paint: isLeft ? save.selectedPaint : (opts.paint || 'default')
+    };
+  }
+
+  function startCampaignStage(idx) {
+    closeOverlay();
+    battle.mode = '1p';
+    battle.stageIdx = Math.max(0, Math.min(STAGES.length - 1, idx));
+    const st = STAGES[battle.stageIdx];
+    battle.biomeIdx = st.biomeIdx;
+    generateTerrain(st.biomeIdx, st.id);
+
+    const pVeh = (save.demoUnlockAll || save.ownedVehicles.includes(save.selectedVehicle)) ? save.selectedVehicle : 'tank';
+    battle.player = createUnit(pVeh, true, {});
+    battle.enemy = createUnit(st.enemyVeh, false, { aiStage: st, label: st.enemyName });
+    resetMatchCommon(st.windMax, `STAGE ${st.id}: ${BIOMES[st.biomeIdx].name.toUpperCase()}`);
+  }
+
+  function start2PMatch() {
+    closeOverlay();
+    battle.mode = '2p';
+    battle.biomeIdx = save.pvpBiome || 0;
+    generateTerrain(battle.biomeIdx, Math.floor(Math.random() * 50) + 1);
+
+    battle.player = createUnit(save.selectedVehicle, true, { fairPvp: true, label: `P1 ${VEHICLES[save.selectedVehicle].name}` });
+    battle.enemy = createUnit(save.p2Vehicle, false, { fairPvp: true, label: `P2 ${VEHICLES[save.p2Vehicle].name}`, paint: 'crimson' });
+    resetMatchCommon(5, '⚔️ 2P BATTLE — PLAYER 1 TURN!');
+  }
+
+  function resetMatchCommon(windMax, banner) {
+    battle.turn = 'player';
+    battle.turnCount = 1;
+    battle.shells = [];
+    battle.particles = [];
+    battle.blastRings = [];
+    battle.beams = [];
+    battle.popups = [];
+    battle.airdrops = [];
+    battle.reviveUsed = false;
+    battle.wind = windMax > 0 ? Math.round((Math.random() * 2 - 1) * windMax) : 0;
+    showBanner(banner, 1.8);
+    syncAimControls();
+    renderWeaponBar();
+    updateHUD();
+  }
+
+  function showBanner(text, dur = 1.5) { battle.bannerText = text; battle.bannerTimer = dur; }
+  function addShake(mag, dur = 0.25) { battle.shakeMag = Math.max(battle.shakeMag, mag); battle.shakeTime = Math.max(battle.shakeTime, dur); }
+  function addPopup(x, y, text, color = '#fde047', size = 16) { battle.popups.push({ x, y, text, color, size, vy: -48, life: 1.1, maxLife: 1.1 }); }
+  function spawnParticles(x, y, color, count = 14, spd = 220) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, v = (0.25 + Math.random() * 0.85) * spd;
+      battle.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 75, size: 3 + Math.random() * 4.5, color, life: 0.4 + Math.random() * 0.45, maxLife: 0.85 });
+    }
+  }
+  function spawnAirdrop() {
+    const x = 300 + Math.random() * (WORLD_W - 600);
+    const kinds = ['heal', 'coins', 'ammo'];
+    battle.airdrops.push({ x, y: -20, vy: 55, landed: false, kind: kinds[Math.floor(Math.random() * kinds.length)] });
+  }
+
+  // =========================================================================
+  // 5. FIRING, BALLISTICS & EXPLOSIONS
+  // =========================================================================
+  function getMuzzlePos(u) {
+    const rad = u.isLeft ? (-u.aimDeg * Math.PI / 180) : (-(180 - u.aimDeg) * Math.PI / 180);
+    return { x: u.x + Math.cos(rad) * 32, y: (u.y - 22) + Math.sin(rad) * 32, rad };
+  }
+
+  function fireUnitWeapon(u, wId) {
+    if (u.ammo[wId] !== Infinity) {
+      if ((u.ammo[wId] || 0) <= 0) wId = 'shell';
+      else u.ammo[wId]--;
+    }
+    const activeW = WEAPONS[wId] || WEAPONS.shell;
+    const muz = getMuzzlePos(u);
+    const baseSpd = (230 + u.power * 6.4) * activeW.speedMult;
+    const frozenMult = u.frozenTurns > 0 ? 0.72 : 1.0;
+    const dmg = Math.round(activeW.dmg * u.dmgMult * frozenMult);
+    const blastRad = Math.round(activeW.rad * u.radMult);
+
+    u.recoil = 9;
+    SFX.fire(activeW.kind);
+    spawnParticles(muz.x, muz.y, activeW.color, 8, 130);
+
+    const count = activeW.kind === 'salvo' ? 4 : 1;
+    for (let i = 0; i < count; i++) {
+      const spread = count > 1 ? ((i - 1.5) * 0.045) : 0;
+      const spd = baseSpd * (count > 1 ? (0.94 + i * 0.04) : 1);
+      battle.shells.push({
+        owner: u.isLeft ? 'p1' : 'p2',
+        wId, kind: activeW.kind, color: activeW.color,
+        x: muz.x, y: muz.y,
+        vx: Math.cos(muz.rad + spread) * spd,
+        vy: Math.sin(muz.rad + spread) * spd,
+        dmg, rad: blastRad,
+        bouncesLeft: activeW.kind === 'bounce' ? 3 : 0,
+        splitDone: false, rolling: false, rollTime: 0, delay: i * 0.11, trail: [], life: 6.5
+      });
+    }
+
+    battle.turn = u.isLeft ? 'shooting' : (battle.mode === '2p' ? 'p2_shooting' : 'enemy_shooting');
+    battle.postShotTimer = 0;
+    document.getElementById('dragTip').classList.add('hidden');
+    renderWeaponBar();
+    updateHUD();
+  }
+
+  function detonateShell(sh) {
+    const isBig = sh.kind === 'nuke' || sh.kind === 'orbital' || sh.kind === 'dig';
+    SFX.boom(isBig);
+    addShake(isBig ? 14 : 7, isBig ? 0.42 : 0.22);
+
+    if (sh.kind === 'orbital') {
+      battle.beams.push({ x: sh.x, w: 36, color: '#38bdf8', life: 0.48, maxLife: 0.48 });
+    }
+    carveCrater(sh.x, sh.y, sh.kind === 'dig' ? sh.rad * 1.35 : sh.rad * 0.85);
+    battle.blastRings.push({ x: sh.x, y: sh.y, r: 8, maxR: sh.rad * 1.15, color: sh.color, life: 0.34, maxLife: 0.34 });
+    spawnParticles(sh.x, sh.y - 4, sh.color, isBig ? 34 : 18, isBig ? 310 : 220);
+    spawnParticles(sh.x, sh.y - 4, '#475569', 8, 160);
+
+    if (sh.kind === 'napalm' || sh.kind === 'cluster') {
+      const n = sh.kind === 'cluster' ? 5 : 4;
+      for (let i = 0; i < n; i++) {
+        const vx = ((i / (n - 1)) - 0.5) * 320 + (Math.random() - 0.5) * 40;
+        battle.shells.push({
+          owner: sh.owner, wId: sh.wId, kind: 'sub', color: sh.color,
+          x: sh.x, y: sh.y - 10, vx, vy: -240 - Math.random() * 110,
+          dmg: Math.round(sh.dmg * 0.55), rad: Math.round(sh.rad * 0.65),
+          bouncesLeft: 0, splitDone: true, rolling: false, rollTime: 0, delay: 0, trail: [], life: 3.0
+        });
+      }
+    }
+
+    [battle.player, battle.enemy].forEach(u => {
+      if (!u || u.hp <= 0) return;
+      const dist = Math.hypot(u.x - sh.x, (u.y - 18) - sh.y);
+      const hitRange = sh.rad + 26;
+      if (dist < hitRange) {
+        const falloff = Math.max(0.32, 1 - dist / hitRange);
+        const dmg = Math.max(4, Math.round(sh.dmg * falloff));
+        u.hp = Math.max(0, u.hp - dmg);
+        u.hitFlash = 0.16;
+        if (sh.kind === 'cryo') {
+          u.frozenTurns = 2;
+          addPopup(u.x, u.y - 68, '❄️ FROZEN!', '#67e8f9', 15);
+        }
+        addPopup(u.x, u.y - 46, dist < 30 ? `-${dmg} CRIT!` : `-${dmg}`, u.isLeft ? '#f87171' : '#fde047', dist < 30 ? 20 : 16);
+      }
+    });
+
+    for (const ad of battle.airdrops) {
+      if (Math.hypot(ad.x - sh.x, ad.y - sh.y) < sh.rad + 22) {
+        collectAirdrop(ad, sh.owner === 'p1' ? battle.player : battle.enemy);
+      }
+    }
+    updateHUD();
+  }
+
+  function collectAirdrop(ad, unit) {
+    if (ad.collected) return;
+    ad.collected = true;
+    SFX.coin();
+    if (ad.kind === 'heal') {
+      const h = Math.round(unit.maxHp * 0.25);
+      unit.hp = Math.min(unit.maxHp, unit.hp + h);
+      addPopup(unit.x, unit.y - 54, `+${h} ❤️ REPAIR!`, '#4ade80', 16);
+    } else if (ad.kind === 'coins' && battle.mode === '1p' && unit.isLeft) {
+      save.coins += 45; persistSave();
+      addPopup(unit.x, unit.y - 54, '+45 🪙 AIRDROP!', '#fde047', 16);
+    } else {
+      const def = VEHICLES[unit.vId];
+      const sp = def.weapons[def.weapons.length - 1];
+      unit.ammo[sp] = (unit.ammo[sp] || 0) + 1;
+      addPopup(unit.x, unit.y - 54, `+1 ${WEAPONS[sp].icon} AMMO!`, '#38bdf8', 16);
+      renderWeaponBar();
+    }
+    updateHUD();
+  }
+
+  // =========================================================================
+  // 6. SMART AI ARTILLERY SOLVER (1P MODE)
+  // =========================================================================
+  function runEnemyTurn() {
+    const e = battle.enemy, p = battle.player, st = STAGES[battle.stageIdx];
+    const def = VEHICLES[e.vId];
+    const avail = def.weapons.filter(wId => e.ammo[wId] === Infinity || e.ammo[wId] > 0);
+    const wId = (Math.random() < 0.42 && avail.length > 1) ? avail[1 + Math.floor(Math.random() * (avail.length - 1))] : 'shell';
+    const w = WEAPONS[wId];
+
+    const dx = p.x - e.x, dy = (p.y - 16) - (e.y - 22);
+    const T = 1.45 + Math.random() * 0.55;
+    const windAcc = w.kind === 'rail' ? 0 : battle.wind * 18;
+    const vxNeed = (dx - 0.5 * windAcc * T * T) / T;
+    const vyNeed = (dy - 0.5 * GRAVITY * T * T) / T;
+    const speedNeed = Math.hypot(vxNeed, vyNeed);
+    let deg = Math.atan2(-vyNeed, -vxNeed) * 180 / Math.PI;
+    let pow = (speedNeed / w.speedMult - 230) / 6.4;
+
+    deg += (Math.random() * 2 - 1) * (10 * st.accuracy);
+    pow += (Math.random() * 2 - 1) * (13 * st.accuracy);
+    e.aimDeg = Math.max(12, Math.min(82, Math.round(deg)));
+    e.power = Math.max(24, Math.min(100, Math.round(pow)));
+    fireUnitWeapon(e, wId);
+  }
+
+  // =========================================================================
+  // 7. UPDATE LOOP
+  // =========================================================================
+  function update(dt) {
+    battle.time += dt;
+    if (battle.shakeTime > 0) battle.shakeTime = Math.max(0, battle.shakeTime - dt);
+    if (battle.bannerTimer > 0) battle.bannerTimer -= dt;
+
+    [battle.player, battle.enemy].forEach(u => {
+      if (!u) return;
+      if (u.hitFlash > 0) u.hitFlash -= dt;
+      if (u.recoil > 0) u.recoil = Math.max(0, u.recoil - dt * 34);
+      const targetY = getTerrainY(u.x);
+      u.y = u.y < targetY ? Math.min(targetY, u.y + 340 * dt) : targetY;
+      u.angle = u.vId === 'hover' ? Math.sin(battle.time * 3) * 0.04 : getTerrainAngle(u.x);
+    });
+
+    // Active Human Driving (Works for BOTH P1 & P2!)
+    if (isHumanTurn() && battle.moveDir !== 0) {
+      const u = getActiveUnit();
+      if (u.fuel > 0) {
+        const moveAmt = battle.moveDir * u.speed * dt;
+        const minX = u.isLeft ? 46 : WORLD_W * 0.52;
+        const maxX = u.isLeft ? WORLD_W * 0.48 : (WORLD_W - 46);
+        const nextX = Math.max(minX, Math.min(maxX, u.x + moveAmt));
+        if (getTerrainY(u.x) - getTerrainY(nextX) < 12) {
+          u.x = nextX;
+          u.fuel = Math.max(0, u.fuel - Math.abs(moveAmt) * 0.85);
+          syncAimControls();
+        }
+        for (const ad of battle.airdrops) {
+          if (!ad.collected && Math.hypot(ad.x - u.x, ad.y - u.y) < 34) collectAirdrop(ad, u);
+        }
+      }
+    }
+
+    for (const ad of battle.airdrops) {
+      if (ad.collected) continue;
+      const gy = getTerrainY(ad.x) - 12;
+      if (ad.y < gy) ad.y = Math.min(gy, ad.y + ad.vy * dt);
+      else ad.landed = true;
+    }
+    battle.airdrops = battle.airdrops.filter(a => !a.collected);
+
+    for (const sh of battle.shells) {
+      if (sh.delay > 0) { sh.delay -= dt; continue; }
+      sh.life -= dt;
+      const target = sh.owner === 'p1' ? battle.enemy : battle.player;
+
+      if (sh.rolling) {
+        sh.rollTime += dt;
+        sh.x += (target.x >= sh.x ? 1 : -1) * 215 * dt;
+        sh.y = getTerrainY(sh.x) - 10;
+        if (Math.hypot(sh.x - target.x, sh.y - (target.y - 16)) < 32 || sh.rollTime > 1.7 || sh.x < 10 || sh.x > WORLD_W - 10) {
+          detonateShell(sh); sh.life = 0;
+        }
+        continue;
+      }
+
+      if (sh.kind === 'homing' && sh.life < 6.1) {
+        const desired = Math.atan2((target.y - 18) - sh.y, target.x - sh.x);
+        const cur = Math.atan2(sh.vy, sh.vx), spd = Math.hypot(sh.vx, sh.vy);
+        let diff = desired - cur;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const na = cur + Math.max(-dt * 2.6, Math.min(dt * 2.6, diff));
+        sh.vx = Math.cos(na) * spd; sh.vy = Math.sin(na) * spd;
+      }
+
+      const windAcc = sh.kind === 'rail' ? 0 : battle.wind * 18;
+      sh.vx += windAcc * dt;
+      sh.vy += (sh.kind === 'rail' ? GRAVITY * 0.38 : GRAVITY) * dt;
+      sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+
+      if (sh.kind === 'split' && !sh.splitDone && sh.vy > 15) {
+        sh.splitDone = true; SFX.bounce();
+        [-0.2, 0.2].forEach(dAng => {
+          const ang = Math.atan2(sh.vy, sh.vx) + dAng, spd = Math.hypot(sh.vx, sh.vy);
+          battle.shells.push({ ...sh, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, splitDone: true, trail: [] });
+        });
+      }
+
+      if (sh.trail.length === 0 || Math.hypot(sh.x - sh.trail[sh.trail.length - 1].x, sh.y - sh.trail[sh.trail.length - 1].y) > 10) {
+        sh.trail.push({ x: sh.x, y: sh.y });
+        if (sh.trail.length > 24) sh.trail.shift();
+      }
+      if (sh.x < -40 || sh.x > WORLD_W + 40 || sh.y > WORLD_H + 40) { sh.life = 0; continue; }
+
+      if (Math.hypot(sh.x - target.x, sh.y - (target.y - 18)) < 26) {
+        detonateShell(sh); sh.life = 0; continue;
+      }
+
+      if (sh.y >= getTerrainY(sh.x)) {
+        if (sh.kind === 'saw' && !sh.rolling) { sh.rolling = true; sh.y = getTerrainY(sh.x) - 10; SFX.bounce(); }
+        else if (sh.bouncesLeft > 0) {
+          sh.bouncesLeft--; sh.y = getTerrainY(sh.x) - 4; sh.vy = -Math.abs(sh.vy) * 0.62; sh.vx *= 0.8;
+          SFX.bounce(); spawnParticles(sh.x, sh.y, sh.color, 6, 110);
+        } else { detonateShell(sh); sh.life = 0; }
+      }
+    }
+    battle.shells = battle.shells.filter(s => s.life > 0);
+
+    for (const pt of battle.particles) { pt.vy += 480 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt; }
+    battle.particles = battle.particles.filter(p => p.life > 0);
+    for (const br of battle.blastRings) { br.life -= dt; br.r = br.maxR * (1 - Math.max(0, br.life / br.maxLife)); }
+    battle.blastRings = battle.blastRings.filter(b => b.life > 0);
+    for (const bm of battle.beams) bm.life -= dt;
+    battle.beams = battle.beams.filter(b => b.life > 0);
+    for (const pop of battle.popups) { pop.y += pop.vy * dt; pop.life -= dt; }
+    battle.popups = battle.popups.filter(p => p.life > 0);
+
+    // Turn Transition
+    if (battle.turn === 'shooting' || battle.turn === 'p2_shooting' || battle.turn === 'enemy_shooting') {
+      if (battle.shells.length === 0) {
+        battle.postShotTimer += dt;
+        if (battle.postShotTimer > 0.65) {
+          if (battle.enemy.hp <= 0) { triggerMatchEnd('p1'); return; }
+          if (battle.player.hp <= 0) { triggerMatchEnd('p2'); return; }
+
+          if (battle.turn === 'shooting') {
+            if (battle.mode === '2p') {
+              battle.turn = 'player2';
+              const p2 = battle.enemy;
+              p2.fuel = p2.frozenTurns > 0 ? Math.round(p2.maxFuel * 0.35) : p2.maxFuel;
+              if (p2.frozenTurns > 0) p2.frozenTurns--;
+              battle.wind = Math.round((Math.random() * 2 - 1) * 5);
+              showBanner('🔴 PLAYER 2 TURN!', 1.2);
+              renderWeaponBar();
+            } else {
+              battle.turn = 'enemy_think';
+              battle.aiTimer = 0.85;
+              if (battle.enemy.frozenTurns > 0) battle.enemy.frozenTurns--;
+            }
+          } else {
+            battle.turn = 'player';
+            battle.turnCount++;
+            const p1 = battle.player;
+            p1.fuel = p1.frozenTurns > 0 ? Math.round(p1.maxFuel * 0.35) : p1.maxFuel;
+            if (p1.frozenTurns > 0) p1.frozenTurns--;
+            const windMax = battle.mode === '2p' ? 5 : STAGES[battle.stageIdx].windMax;
+            battle.wind = windMax > 0 ? Math.round((Math.random() * 2 - 1) * windMax) : 0;
+            if (battle.turnCount % 2 === 1 && battle.airdrops.length < 2) spawnAirdrop();
+            if (battle.mode === '2p') showBanner('🟢 PLAYER 1 TURN!', 1.2);
+            renderWeaponBar();
+          }
+          updateHUD();
+        }
+      }
+    } else if (battle.turn === 'enemy_think') {
+      battle.aiTimer -= dt;
+      if (battle.aiTimer <= 0) runEnemyTurn();
+    }
+  }
+
+  // =========================================================================
+  // 8. MODALS: 2P SETUP, GARAGE (VEHICLES / UPGRADES / PAINTS / STORE), STAGES
+  // =========================================================================
+  function open2PSetupModal() {
+    const pickGrid = (who, current) => VEHICLE_KEYS.map(id => {
+      const v = VEHICLES[id];
+      const active = current === id;
+      return `<button data-pvp="${who}:${id}" class="p-2 rounded-xl border text-left transition cursor-pointer ${active ? 'border-[var(--primary)] bg-[var(--secondary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)] bg-[var(--background)]'}">
+        <div class="text-xs font-extrabold">${v.emoji} ${v.name}</div>
+        <div class="text-xs text-[var(--muted-foreground)]">${v.category}</div>
+      </button>`;
+    }).join('');
+
+    const biomeBtns = BIOMES.map((bm, i) => `
+      <button data-pvpbiome="${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${save.pvpBiome === i ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)] border border-[var(--border)]'}">${bm.name}</button>
+    `).join('');
+
+    openOverlay(`
+      <div class="space-y-3">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <div>
+            <h2 class="text-base font-extrabold">👥 2-Player Pass &amp; Play Battle</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Choose any Tank or Car for Player 1 &amp; Player 2!</p>
+          </div>
+          <button id="ovClose" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-xs font-bold cursor-pointer">✕</button>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-extrabold text-emerald-500">🟢 PLAYER 1 VEHICLE (Left)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${pickGrid('p1', save.selectedVehicle)}</div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="text-xs font-extrabold text-rose-500">🔴 PLAYER 2 VEHICLE (Right)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${pickGrid('p2', save.p2Vehicle)}</div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-[var(--muted-foreground)]">Arena Biome</div>
+          <div class="flex flex-wrap gap-1.5">${biomeBtns}</div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button id="btnBack1P" type="button" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold cursor-pointer">🤖 Play 1P Campaign</button>
+          <button id="btnStart2P" type="button" class="flex-[1.6] py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-black cursor-pointer">⚔️ START 2P BATTLE!</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('ovClose').onclick = closeOverlay;
+    document.querySelectorAll('[data-pvp]').forEach(b => b.onclick = () => {
+      const [who, id] = b.dataset.pvp.split(':');
+      if (who === 'p1') save.selectedVehicle = id;
+      else save.p2Vehicle = id;
+      persistSave(); open2PSetupModal();
+    });
+    document.querySelectorAll('[data-pvpbiome]').forEach(b => b.onclick = () => {
+      save.pvpBiome = Number(b.dataset.pvpbiome); persistSave(); open2PSetupModal();
+    });
+    document.getElementById('btnBack1P').onclick = () => startCampaignStage(battle.stageIdx);
+    document.getElementById('btnStart2P').onclick = () => start2PMatch();
+  }
+
+  let garageTab = 'vehicles';
+
+  function openGarageModal(tab) {
+    if (tab) garageTab = tab;
+    const vId = save.selectedVehicle;
+    const vDef = VEHICLES[vId];
+    const upg = getUpgrades(vId);
+    const stats = getVehicleStats(vId);
+
+    const tabs = [
+      { id: 'vehicles', label: `🚗 Vehicles (${save.ownedVehicles.length}/6)` },
+      { id: 'upgrades', label: '⚙️ Upgrades' },
+      { id: 'paints',   label: '🎨 Paint Mods' },
+      { id: 'store',    label: '⭐ Coins & VIP' }
+    ].map(t => `
+      <button data-gtab="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+        garageTab === t.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]'
+      }">${t.label}</button>
+    `).join('');
+
+    let body = '';
+    if (garageTab === 'vehicles') {
+      body = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${VEHICLE_KEYS.map(id => {
+          const v = VEHICLES[id];
+          const owned = save.demoUnlockAll || save.ownedVehicles.includes(id);
+          const sel = save.selectedVehicle === id;
+          const wepIcons = v.weapons.map(w => WEAPONS[w].icon).join(' ');
+          return `
+            <div class="flex flex-col justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border ${sel ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]'}">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs sm:text-sm font-extrabold">${v.emoji} ${v.name}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-xs font-bold">${v.category}</span>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${v.desc}</div>
+                <div class="text-xs font-mono mt-1 text-[var(--muted-foreground)]">❤️${v.hp} • ⛽${v.fuel} • ${wepIcons}</div>
+              </div>
+              ${owned ? `
+                <button data-pick-veh="${id}" class="w-full py-1.5 rounded-lg text-xs font-bold cursor-pointer ${sel ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)]'}">
+                  ${sel ? 'Equipped ✓' : 'Select Vehicle'}
+                </button>
+              ` : `
+                <button data-buy-veh="${id}" class="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer">
+                  Unlock • ${v.price} 🪙
+                </button>
+              `}
+            </div>
+          `;
+        }).join('')}</div>
+        <div class="flex items-center justify-between pt-1.5 border-t border-[var(--border)] text-xs">
+          <span class="text-[var(--muted-foreground)]">Want to test all 6 vehicles right away?</span>
+          <button id="btnDemoVeh" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] font-bold cursor-pointer">
+            ${save.demoUnlockAll ? '🔓 All Unlocked' : '🔓 Demo: Unlock All'}
+          </button>
+        </div>
+      `;
+    } else if (garageTab === 'upgrades') {
+      const items = [
+        { k: 'hp',   icon: '❤️', name: 'Steel Armor',  val: `${stats.hp} HP`,          cost: 90 + upg.hp * 75 },
+        { k: 'dmg',  icon: '💥', name: 'Firepower',    val: `+${upg.dmg * 15}% DMG`,   cost: 100 + upg.dmg * 85 },
+        { k: 'rad',  icon: '💣', name: 'Blast Radius', val: `+${upg.rad * 10}% Area`,  cost: 95 + upg.rad * 80 },
+        { k: 'fuel', icon: '⛽', name: 'Turbo Engine', val: `${stats.fuel} Fuel`,      cost: 80 + upg.fuel * 65 }
+      ];
+      body = `
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold text-[var(--muted-foreground)]">Upgrading: <strong class="text-[var(--foreground)]">${vDef.emoji} ${vDef.name} (${vDef.category})</strong></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${items.map(it => {
+            const lv = upg[it.k], max = lv >= 4;
+            return `
+              <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs sm:text-sm font-extrabold">${it.icon} ${it.name} <span class="font-mono text-xs text-amber-500">Lv.${lv + 1}/5</span></div>
+                  <div class="text-xs text-[var(--muted-foreground)]">${it.val}</div>
+                </div>
+                <button data-upg="${it.k}" ${max ? 'disabled' : ''} class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold ${max ? 'bg-[var(--secondary)] text-[var(--muted-foreground)]' : 'bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer'}">
+                  ${max ? 'MAX ✓' : `${it.cost} 🪙`}
+                </button>
+              </div>
+            `;
+          }).join('')}</div>
+        </div>
+      `;
+    } else if (garageTab === 'paints') {
+      body = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${Object.values(PAINTS).map(pt => {
+        const owned = save.demoUnlockAll || save.ownedPaints.includes(pt.id);
+        const sel = save.selectedPaint === pt.id;
+        return `
+          <div class="p-2.5 rounded-xl bg-[var(--background)] border ${sel ? 'border-[var(--primary)]' : 'border-[var(--border)]'} space-y-2 text-center">
+            <div class="w-10 h-10 mx-auto rounded-full border-2 border-white/40" style="background:${pt.primary || vDef.color}"></div>
+            <div class="text-xs font-extrabold">${pt.name}</div>
+            ${owned ? `
+              <button data-pick-paint="${pt.id}" class="w-full py-1 rounded-lg text-xs font-bold cursor-pointer ${sel ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)]'}">${sel ? 'Equipped ✓' : 'Apply'}</button>
+            ` : `
+              <button data-buy-paint="${pt.id}" class="w-full py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer">${pt.price} 🪙</button>
+            `}
+          </div>
+        `;
+      }).join('')}</div>`;
+    } else {
+      body = `
+        <div class="space-y-2.5">
+          <button id="stWatchAd" type="button" class="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs sm:text-sm font-extrabold cursor-pointer">
+            🎬 Watch Rewarded Ad (+150 Free Coins 🪙)
+          </button>
+          <div class="space-y-2">
+            <div class="text-xs font-bold uppercase text-[var(--muted-foreground)]">Telegram Stars Shop ⭐</div>
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div><div class="text-xs font-extrabold">🚀 Starter Pack</div><div class="text-xs text-[var(--muted-foreground)]">+400 Coins + Cyber Neon Paint</div></div>
+              <button data-stars="starter" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer">⭐ 15 Stars</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div><div class="text-xs font-extrabold">🚗 Unlock All 6 Vehicles</div><div class="text-xs text-[var(--muted-foreground)]">Instant access to every Tank &amp; War Car!</div></div>
+              <button data-stars="allveh" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer">⭐ 50 Stars</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--background)] border border-emerald-500/50">
+              <div><div class="text-xs font-extrabold">👑 VIP Sultan Pack</div><div class="text-xs text-[var(--muted-foreground)]">+2,000 Coins + Gold Paint + No Ads</div></div>
+              <button data-stars="vip" class="px-3 py-1.5 rounded-lg ${save.vipPack ? 'bg-[var(--secondary)] text-[var(--muted-foreground)]' : 'bg-emerald-500 text-slate-950'} text-xs font-extrabold cursor-pointer">${save.vipPack ? 'Active ✓' : '⭐ 100 Stars'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    openOverlay(`
+      <div class="space-y-3">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <div>
+            <h2 class="text-base font-extrabold">🔧 Garage &amp; Vehicle Mods</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Balance: <strong class="text-amber-500 font-mono">${save.coins.toLocaleString('en-US')} 🪙</strong></p>
+          </div>
+          <button id="ovClose" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-xs font-bold cursor-pointer">✕</button>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">${tabs}</div>
+        ${body}
+      </div>
+    `);
+
+    document.getElementById('ovClose').onclick = closeOverlay;
+    document.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => openGarageModal(b.dataset.gtab));
+    document.querySelectorAll('[data-pick-veh]').forEach(b => b.onclick = () => {
+      save.selectedVehicle = b.dataset.pickVeh; persistSave(); SFX.coin();
+      battle.mode === '2p' ? start2PMatch() : startCampaignStage(battle.stageIdx);
+    });
+    document.querySelectorAll('[data-buy-veh]').forEach(b => b.onclick = () => {
+      const v = VEHICLES[b.dataset.buyVeh];
+      if (save.coins >= v.price) {
+        save.coins -= v.price; save.ownedVehicles.push(v.id); save.selectedVehicle = v.id;
+        persistSave(); SFX.win();
+        battle.mode === '2p' ? start2PMatch() : startCampaignStage(battle.stageIdx);
+      } else { SFX.lose(); b.textContent = 'Need Coins!'; }
+    });
+    const demoBtn = document.getElementById('btnDemoVeh');
+    if (demoBtn) demoBtn.onclick = () => { save.demoUnlockAll = !save.demoUnlockAll; persistSave(); openGarageModal('vehicles'); };
+
+    document.querySelectorAll('[data-upg]').forEach(b => b.onclick = () => {
+      const k = b.dataset.upg, u = getUpgrades(vId);
+      const costs = { hp: 90 + u.hp * 75, dmg: 100 + u.dmg * 85, rad: 95 + u.rad * 80, fuel: 80 + u.fuel * 65 };
+      if (u[k] < 4 && save.coins >= costs[k]) {
+        save.coins -= costs[k]; u[k]++; persistSave(); SFX.coin();
+        startCampaignStage(battle.stageIdx); openGarageModal('upgrades');
+      } else SFX.lose();
+    });
+    document.querySelectorAll('[data-pick-paint]').forEach(b => b.onclick = () => {
+      save.selectedPaint = b.dataset.pickPaint; persistSave();
+      if (battle.player) battle.player.paint = save.selectedPaint;
+      SFX.coin(); openGarageModal('paints');
+    });
+    document.querySelectorAll('[data-buy-paint]').forEach(b => b.onclick = () => {
+      const pt = PAINTS[b.dataset.buyPaint];
+      if (save.coins >= pt.price) {
+        save.coins -= pt.price; save.ownedPaints.push(pt.id); save.selectedPaint = pt.id; persistSave();
+        if (battle.player) battle.player.paint = pt.id;
+        SFX.coin(); openGarageModal('paints');
+      } else SFX.lose();
+    });
+    const adBtn = document.getElementById('stWatchAd');
+    if (adBtn) adBtn.onclick = () => runRewardedAd('Claiming +150 Free Coins...', () => {
+      save.coins += 150; persistSave(); SFX.coin(); updateHUD(); openGarageModal('store');
+    });
+    document.querySelectorAll('[data-stars]').forEach(b => b.onclick = () => {
+      const item = b.dataset.stars;
+      TMA.buyStarsPack(item, () => {
+        if (item === 'starter') { save.coins += 400; if (!save.ownedPaints.includes('neon')) save.ownedPaints.push('neon'); }
+        else if (item === 'allveh') { save.ownedVehicles = [...VEHICLE_KEYS]; }
+        else if (item === 'vip') { save.vipPack = true; save.coins += 2000; if (!save.ownedPaints.includes('gold')) save.ownedPaints.push('gold'); }
+        persistSave(); SFX.win(); updateHUD(); openGarageModal('store');
+      });
+    });
+  }
+
+  function openStagesModal() {
+    const cards = STAGES.map((st, i) => {
+      const unlocked = save.demoUnlockAll || st.id <= save.unlockedStage;
+      const active = battle.mode === '1p' && i === battle.stageIdx;
+      return `
+        <button data-st="${i}" ${unlocked ? '' : 'disabled'} class="p-2 rounded-xl border text-left transition ${active ? 'border-[var(--primary)] bg-[var(--secondary)]' : 'border-[var(--border)] bg-[var(--background)]'} ${unlocked ? 'hover:bg-[var(--secondary)] cursor-pointer' : 'opacity-45 cursor-not-allowed'}">
+          <div class="flex justify-between text-xs font-extrabold">
+            <span>Stage ${st.id} ${st.isBoss ? '☠️' : ''}</span>
+            <span>${unlocked ? VEHICLES[st.enemyVeh].emoji : '🔒'}</span>
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate">${BIOMES[st.biomeIdx].name}</div>
+        </button>
+      `;
+    }).join('');
+
+    openOverlay(`
+      <div class="space-y-3">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <div>
+            <h2 class="text-base font-extrabold">🗺️ 15 Campaign Stages (5 Biomes)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Defeat Bosses on Stage 5, 10, &amp; 15 for mega coin rewards!</p>
+          </div>
+          <button id="ovClose" type="button" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-xs font-bold cursor-pointer">✕</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">${cards}</div>
+      </div>
+    `);
+    document.getElementById('ovClose').onclick = closeOverlay;
+    document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => startCampaignStage(Number(b.dataset.st)));
+  }
+
+  function triggerMatchEnd(winner) {
+    if (battle.mode === '2p') {
+      battle.turn = 'won';
+      SFX.win();
+      const winLabel = winner === 'p1' ? `🟢 PLAYER 1 WINS! (${battle.player.name})` : `🔴 PLAYER 2 WINS! (${battle.enemy.name})`;
+      openOverlay(`
+        <div class="text-center space-y-3.5">
+          <div class="text-4xl">🏆</div>
+          <div>
+            <h2 class="text-xl font-extrabold">${winLabel}</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Great artillery duel on ${BIOMES[battle.biomeIdx].name}!</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="ov2PRematch" type="button" class="flex-1 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-extrabold cursor-pointer">🔄 Rematch</button>
+            <button id="ov2PSetup" type="button" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold cursor-pointer">🚗 Change Vehicles</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('ov2PRematch').onclick = () => start2PMatch();
+      document.getElementById('ov2PSetup').onclick = () => open2PSetupModal();
+      return;
+    }
+
+    if (winner === 'p1') triggerVictory1P();
+    else triggerDefeat1P();
+  }
+
+  function triggerVictory1P() {
+    battle.turn = 'won';
+    SFX.win();
+    const st = STAGES[battle.stageIdx], reward = st.rewardCoins;
+    save.coins += reward;
+    if (st.id >= save.unlockedStage && st.id < STAGES.length) save.unlockedStage = st.id + 1;
+    persistSave(); updateHUD();
+
+    const hasNext = battle.stageIdx < STAGES.length - 1;
+    const renderWin = (doubled) => {
+      openOverlay(`
+        <div class="text-center space-y-3">
+          <div class="text-4xl">🏆</div>
+          <div>
+            <h2 class="text-xl font-extrabold">VICTORY! Stage ${st.id} Cleared</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">${st.enemyName} destroyed!</p>
+          </div>
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+            <div class="text-xs text-[var(--muted-foreground)]">Coin Reward</div>
+            <div class="text-xl font-mono font-extrabold text-amber-500">+${doubled ? reward * 2 : reward} 🪙</div>
+          </div>
+          ${doubled ? `<div class="py-2 rounded-xl bg-[var(--secondary)] text-xs font-bold">✅ 2x Coins Bonus (+${reward} 🪙) Claimed!</div>`
+            : `<button id="ovDbl" type="button" class="pulse-cta w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer">🎬 Watch Ad: Claim 2x Coins (+${reward} 🪙)</button>`}
+          <div class="flex gap-2">
+            <button id="ovGar" type="button" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold cursor-pointer">🔧 Upgrade</button>
+            <button id="ovNext" type="button" class="flex-[1.5] py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-extrabold cursor-pointer">${hasNext ? `Stage ${st.id + 1} →` : '🏆 All Stages'}</button>
+          </div>
+        </div>
+      `);
+      const dbl = document.getElementById('ovDbl');
+      if (dbl) dbl.onclick = () => runRewardedAd('Doubling Victory Coins...', () => {
+        save.coins += reward; persistSave(); SFX.coin(); updateHUD(); renderWin(true);
+      });
+      document.getElementById('ovGar').onclick = () => openGarageModal('upgrades');
+      document.getElementById('ovNext').onclick = () => hasNext ? startCampaignStage(battle.stageIdx + 1) : openStagesModal();
+    };
+    renderWin(false);
+  }
+
+  function triggerDefeat1P() {
+    battle.turn = 'lost';
+    SFX.lose();
+    openOverlay(`
+      <div class="text-center space-y-3.5">
+        <div class="text-4xl">💥</div>
+        <div>
+          <h2 class="text-xl font-extrabold">VEHICLE DESTROYED!</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Upgrade your armor or switch vehicles in the Garage!</p>
+        </div>
+        ${!battle.reviveUsed ? `<button id="ovRevive" type="button" class="pulse-cta w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer">🎬 Watch Ad: Revive (+65% HP &amp; Special Ammo!)</button>` : ''}
+        <div class="flex gap-2">
+          <button id="ovRetry" type="button" class="flex-1 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-extrabold cursor-pointer">🔄 Retry</button>
+          <button id="ovGar" type="button" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold cursor-pointer">🔧 Garage</button>
+        </div>
+      </div>
+    `);
+    const rev = document.getElementById('ovRevive');
+    if (rev) rev.onclick = () => runRewardedAd('Repairing Vehicle...', () => {
+      battle.reviveUsed = true;
+      const p = battle.player;
+      p.hp = Math.round(p.maxHp * 0.65); p.fuel = p.maxFuel;
+      const sp = VEHICLES[p.vId].weapons[VEHICLES[p.vId].weapons.length - 1];
+      p.ammo[sp] = (p.ammo[sp] || 0) + 1;
+      battle.turn = 'player';
+      closeOverlay(); SFX.coin(); renderWeaponBar(); updateHUD();
+      addPopup(p.x, p.y - 54, '🔧 REVIVED!', '#4ade80', 18);
+    });
+    document.getElementById('ovRetry').onclick = () => startCampaignStage(battle.stageIdx);
+    document.getElementById('ovGar').onclick = () => openGarageModal('upgrades');
+  }
+
+  function runRewardedAd(label, onReward) {
+    if (save.vipPack) { onReward(); return; }
+    if (TMA_CONFIG.DEV_TEST_MODE) {
+      let sec = 2;
+      const render = () => openOverlay(`
+        <div class="text-center space-y-3 py-2">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--secondary)] text-xs font-bold"><span>📺</span><span>TADS Dev Test Mode</span></div>
+          <div class="text-base font-bold">${label}</div>
+          <div class="w-16 h-16 mx-auto rounded-full border-4 border-[var(--primary)] flex items-center justify-center text-2xl font-mono font-extrabold">${sec}</div>
+        </div>
+      `);
+      render();
+      const iv = setInterval(() => { sec--; if (sec <= 0) { clearInterval(iv); onReward(); } else render(); }, 1000);
+      return;
+    }
+    if (!TMA_CONFIG.TADS_WIDGET_ID || !window.tads || typeof window.tads.init !== 'function') {
+      openOverlay(`
+        <div class="text-center space-y-3 py-2">
+          <div class="text-3xl">📺</div>
+          <div class="text-base font-extrabold">Rewarded Ads Not Configured Yet</div>
+          <p class="text-xs text-[var(--muted-foreground)]">Set <code>TADS_WIDGET_ID</code> in <code>index.html</code> from your tads.me dashboard, or open inside Telegram.</p>
+          <button id="ovAdClose" type="button" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-extrabold cursor-pointer">OK</button>
+        </div>
+      `);
+      const c = document.getElementById('ovAdClose');
+      if (c) c.onclick = closeOverlay;
+      return;
+    }
+    openOverlay(`
+      <div class="text-center space-y-3 py-2">
+        <div class="text-3xl">📺</div>
+        <div class="text-base font-bold">${label}</div>
+        <p class="text-xs text-[var(--muted-foreground)]">Loading rewarded ad...</p>
+      </div>
+    `);
+    let rewarded = false;
+    try {
+      const ctrl = window.tads.init({
+        widgetId: Number(TMA_CONFIG.TADS_WIDGET_ID),
+        type: 'fullscreen',
+        debug: !!TMA_CONFIG.TADS_DEBUG,
+        onShowReward: () => {
+          if (rewarded) return;
+          rewarded = true;
+          TMA.haptic('win');
+          onReward();
+        },
+        onAdsNotFound: () => {
+          openOverlay(`
+            <div class="text-center space-y-3 py-2">
+              <div class="text-3xl">⏳</div>
+              <div class="text-base font-extrabold">No Ads Available Right Now</div>
+              <p class="text-xs text-[var(--muted-foreground)]">Please try again in a moment.</p>
+              <button id="ovAdClose" type="button" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-extrabold cursor-pointer">Close</button>
+            </div>
+          `);
+          const c = document.getElementById('ovAdClose');
+          if (c) c.onclick = closeOverlay;
+        }
+      });
+      ctrl.showAd().catch(() => {
+        closeOverlay();
+      });
+    } catch {
+      closeOverlay();
+    }
+  }
+
+  function openOverlay(html) {
+    battle.moveDir = 0;
+    document.getElementById('overlayCard').innerHTML = html;
+    document.getElementById('overlayBackdrop').classList.remove('hidden');
+  }
+  function closeOverlay() { document.getElementById('overlayBackdrop').classList.add('hidden'); }
+
+  function renderWeaponBar() {
+    const u = getActiveUnit();
+    const def = VEHICLES[u.vId];
+    const bar = document.getElementById('weaponBar');
+    bar.innerHTML = def.weapons.map((wId, idx) => {
+      const w = WEAPONS[wId], cnt = u.ammo[wId];
+      const active = idx === u.selectedWepIdx, empty = cnt !== Infinity && cnt <= 0;
+      return `
+        <button data-widx="${idx}" ${empty ? 'disabled' : ''} class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+          active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                 : empty ? 'bg-[var(--background)] border-[var(--border)] opacity-40 cursor-not-allowed'
+                         : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer'
+        }" title="${w.desc}">
+          <span>${w.icon}</span><span>${w.name}</span>
+          <span class="font-mono text-xs opacity-80">${cnt === Infinity ? '∞' : '×' + cnt}</span>
+        </button>
+      `;
+    }).join('');
+    bar.querySelectorAll('[data-widx]').forEach(btn => {
+      btn.onclick = () => { u.selectedWepIdx = Number(btn.dataset.widx); renderWeaponBar(); };
+    });
+  }
+
+  function syncAimControls() {
+    const u = getActiveUnit();
+    if (!u) return;
+    document.getElementById('rngAngle').value = u.aimDeg;
+    document.getElementById('rngPower').value = u.power;
+    document.getElementById('lblAngle').textContent = `${u.aimDeg}°`;
+    document.getElementById('lblPower').textContent = `${u.power}%`;
+    document.getElementById('roAngle').textContent = `${u.aimDeg}°`;
+    document.getElementById('roPower').textContent = `${u.power}%`;
+    const pct = Math.round((u.fuel / u.maxFuel) * 100);
+    document.getElementById('roFuel').textContent = `${pct}%`;
+    document.getElementById('fuelBarFill').style.width = `${pct}%`;
+  }
+
+  function updateHUD() {
+    const p1 = battle.player, p2 = battle.enemy;
+    document.getElementById('hudModeLabel').textContent = battle.mode === '2p' ? '👥 2P PvP' : '🤖 1P';
+    document.getElementById('hudStage').textContent = battle.mode === '2p' ? BIOMES[battle.biomeIdx].name : `Stage ${STAGES[battle.stageIdx].id}/15`;
+    document.getElementById('hudVehBtn').textContent = `${VEHICLES[p1.vId].emoji} ${VEHICLES[p1.vId].name} ▾`;
+    document.getElementById('roWind').textContent = battle.wind === 0 ? '🌬️ Calm' : `🌬️ Wind ${battle.wind > 0 ? '▶' : '◀'} ${Math.abs(battle.wind)}`;
+    document.getElementById('hudP1Name').textContent = `${VEHICLES[p1.vId].emoji} ${p1.name} (${p1.hp})`;
+    document.getElementById('hudP2Name').textContent = `${p2.name} (${p2.hp})`;
+    document.getElementById('hudP1Hp').style.width = `${Math.max(0, (p1.hp / p1.maxHp) * 100)}%`;
+    document.getElementById('hudP2Hp').style.width = `${Math.max(0, (p2.hp / p2.maxHp) * 100)}%`;
+    document.getElementById('hudCoins').textContent = save.coins.toLocaleString('en-US');
+    document.getElementById('btnMute').textContent = save.muted ? '🔇' : '🔊';
+
+    const pill = document.getElementById('hudTurnPill');
+    const fireBtn = document.getElementById('btnFire');
+    if (battle.turn === 'player') {
+      pill.textContent = battle.mode === '2p' ? '🟢 P1 TURN' : 'YOUR TURN';
+      fireBtn.disabled = false; fireBtn.classList.remove('opacity-50');
+    } else if (battle.turn === 'player2') {
+      pill.textContent = '🔴 P2 TURN';
+      fireBtn.disabled = false; fireBtn.classList.remove('opacity-50');
+    } else if (battle.turn === 'enemy_think' || battle.turn === 'enemy_shooting') {
+      pill.textContent = 'AI TURN';
+      fireBtn.disabled = true; fireBtn.classList.add('opacity-50');
+    } else {
+      pill.textContent = 'INCOMING!';
+      fireBtn.disabled = true; fireBtn.classList.add('opacity-50');
+    }
+    syncAimControls();
+  }
+
+  // =========================================================================
+  // 9. CANVAS RENDERER (6 DISTINCT VEHICLES + DEFORMABLE HILLS + BALLISTICS)
+  // =========================================================================
+  function drawVehicle(u) {
+    const def = VEHICLES[u.vId];
+    const pt = PAINTS[u.paint] || PAINTS.default;
+    const bodyCol = u.hitFlash > 0 ? '#ffffff' : (pt.primary || (u.isLeft ? def.color : '#991b1b'));
+    const accCol  = pt.accent  || (u.isLeft ? def.accent : '#fca5a5');
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    ctx.rotate(u.angle);
+    if (!u.isLeft) ctx.scale(-1, 1);
+
+    const barrelRad = -(u.aimDeg * Math.PI / 180) - (u.isLeft ? u.angle : -u.angle);
+    const rec = u.recoil;
+
+    // Turret / Launcher
+    ctx.save();
+    ctx.translate(0, -22);
+    ctx.rotate(barrelRad);
+    if (u.vId === 'rocket_truck') {
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(-6 - rec, -11, 28, 16);
+      ctx.fillStyle = accCol; ctx.fillRect(16 - rec, -9, 7, 4); ctx.fillRect(16 - rec, -3, 7, 4);
+    } else if (u.vId === 'humvee') {
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0 - rec, -5, 32, 9);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(10 - rec, -3, 22, 3);
+    } else if (u.vId === 'hover') {
+      ctx.fillStyle = '#3b0764'; ctx.fillRect(0 - rec, -6, 30, 11);
+      ctx.fillStyle = '#e879f9'; ctx.beginPath(); ctx.arc(30 - rec, -0.5, 5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(0 - rec, -4.5, 32, 8);
+      ctx.fillStyle = accCol; ctx.fillRect(24 - rec, -5.5, 7, 10);
+    }
+    ctx.restore();
+
+    // 6 Distinct Chassis Models
+    if (u.vId === 'tank') {
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.roundRect(-24, -12, 48, 12, 6); ctx.fill();
+      ctx.fillStyle = '#64748b';
+      for (let wx = -16; wx <= 16; wx += 10.6) { ctx.beginPath(); ctx.arc(wx, -6, 4.2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = bodyCol; ctx.beginPath(); ctx.roundRect(-22, -22, 44, 12, 4); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -22, 12, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = accCol; ctx.fillRect(-14, -18, 28, 3);
+    } else if (u.vId === 'buggy') {
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath(); ctx.moveTo(-24, -11); ctx.lineTo(-14, -22); ctx.lineTo(14, -20); ctx.lineTo(25, -11); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = accCol; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-12, -21); ctx.lineTo(-4, -30); ctx.lineTo(10, -28); ctx.lineTo(14, -20); ctx.stroke();
+      [-15, 16].forEach(wx => {
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(wx, -8, 9.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = accCol; ctx.beginPath(); ctx.arc(wx, -8, 4, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (u.vId === 'rocket_truck') {
+      ctx.fillStyle = bodyCol; ctx.fillRect(-26, -21, 34, 12);
+      ctx.beginPath(); ctx.roundRect(6, -30, 19, 21, 3); ctx.fill();
+      ctx.fillStyle = '#bae6fd'; ctx.fillRect(14, -27, 9, 8);
+      [-18, -4, 15].forEach(wx => {
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(wx, -7, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(wx, -7, 3, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (u.vId === 'humvee') {
+      ctx.fillStyle = bodyCol; ctx.beginPath(); ctx.roundRect(-25, -24, 50, 15, 3); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(-12, -29, 24, 9);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(2, -27, 9, 5);
+      ctx.fillStyle = accCol; ctx.fillRect(-22, -16, 44, 3);
+      [-15, 16].forEach(wx => {
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(wx, -8, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(wx, -8, 4.5, 0, Math.PI * 2); ctx.stroke();
+      });
+    } else if (u.vId === 'monster') {
+      ctx.fillStyle = bodyCol; ctx.beginPath(); ctx.roundRect(-24, -31, 48, 16, 4); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(10, -28, 10, 6);
+      ctx.fillStyle = accCol; ctx.fillRect(-22, -20, 44, 4);
+      [-15, 15].forEach(wx => {
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(wx, -11, 12.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, -11, 6.5, 0, Math.PI * 2); ctx.stroke();
+      });
+    } else if (u.vId === 'hover') {
+      ctx.translate(0, -6 + Math.sin(battle.time * 6) * 3);
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.45)'; ctx.beginPath(); ctx.ellipse(0, 2, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath(); ctx.moveTo(-28, -4); ctx.lineTo(-18, -20); ctx.lineTo(18, -20); ctx.lineTo(30, -4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.ellipse(4, -18, 11, 5, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = accCol; ctx.fillRect(-20, -10, 40, 3);
+    }
+
+    if (u.frozenTurns > 0) {
+      ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 2.5; ctx.strokeRect(-28, -34, 56, 36);
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    const bm = BIOMES[battle.biomeIdx];
+    ctx.save();
+    ctx.scale(canvas.width / WORLD_W, canvas.height / WORLD_H);
+
+    if (battle.shakeTime > 0) {
+      const m = battle.shakeMag * (battle.shakeTime / 0.35);
+      ctx.translate((Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2);
+    }
+
+    const cols = isLightTheme ? bm.skyL : bm.skyD;
+    const sky = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+    sky.addColorStop(0, cols[0]); sky.addColorStop(0.6, cols[1]); sky.addColorStop(1, cols[2]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.beginPath(); ctx.moveTo(0, WORLD_H);
+    for (let x = 0; x <= WORLD_W; x += 130) ctx.lineTo(x, 255 + Math.sin(x * 0.012 + battle.biomeIdx) * 55);
+    ctx.lineTo(WORLD_W, WORLD_H); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = bm.dirt;
+    ctx.beginPath(); ctx.moveTo(0, WORLD_H);
+    for (let x = 0; x <= WORLD_W; x += 2) ctx.lineTo(x, battle.terrain[x]);
+    ctx.lineTo(WORLD_W, WORLD_H); ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle = bm.top; ctx.lineWidth = 9; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(0, battle.terrain[0] + 3);
+    for (let x = 2; x <= WORLD_W; x += 3) ctx.lineTo(x, battle.terrain[x] + 3);
+    ctx.stroke();
+
+    for (const ad of battle.airdrops) {
+      if (!ad.landed) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(ad.x - 14, ad.y - 26); ctx.lineTo(ad.x, ad.y - 8); ctx.lineTo(ad.x + 14, ad.y - 26); ctx.stroke();
+        ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(ad.x, ad.y - 26, 15, Math.PI, 0); ctx.fill();
+      }
+      ctx.fillStyle = ad.kind === 'heal' ? '#16a34a' : (ad.kind === 'coins' ? '#d97706' : '#0284c7');
+      ctx.fillRect(ad.x - 12, ad.y - 12, 24, 24);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(ad.x - 12, ad.y - 12, 24, 24);
+      ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(ad.kind === 'heal' ? '❤️' : (ad.kind === 'coins' ? '🪙' : '🚀'), ad.x, ad.y + 5);
+    }
+
+    // Dotted Ballistic Trajectory Preview for active human player (P1 or P2!)
+    if (isHumanTurn()) {
+      const u = getActiveUnit();
+      const wId = VEHICLES[u.vId].weapons[u.selectedWepIdx] || 'shell';
+      const w = WEAPONS[wId], muz = getMuzzlePos(u);
+      const spd = (230 + u.power * 6.4) * w.speedMult;
+      const vx = Math.cos(muz.rad) * spd, vy = Math.sin(muz.rad) * spd;
+      const windAcc = w.kind === 'rail' ? 0 : battle.wind * 18;
+      const g = w.kind === 'rail' ? GRAVITY * 0.38 : GRAVITY;
+
+      for (let i = 1; i <= 16; i++) {
+        const t = i * 0.055;
+        const px = muz.x + vx * t + 0.5 * windAcc * t * t;
+        const py = muz.y + vy * t + 0.5 * g * t * t;
+        if (px < 0 || px > WORLD_W || py > getTerrainY(px)) break;
+        ctx.fillStyle = u.isLeft ? `rgba(255,255,255,${Math.max(0.12, 1 - i / 17)})` : `rgba(254,202,202,${Math.max(0.12, 1 - i / 17)})`;
+        ctx.beginPath(); ctx.arc(px, py, Math.max(2.5, 5.2 - i * 0.16), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    drawVehicle(battle.player);
+    drawVehicle(battle.enemy);
+
+    for (const bm of battle.beams) {
+      ctx.save(); ctx.globalAlpha = bm.life / bm.maxLife;
+      ctx.fillStyle = bm.color; ctx.fillRect(bm.x - bm.w * 0.5, 0, bm.w, WORLD_H);
+      ctx.fillStyle = '#fff'; ctx.fillRect(bm.x - bm.w * 0.2, 0, bm.w * 0.4, WORLD_H);
+      ctx.restore();
+    }
+
+    for (const sh of battle.shells) {
+      if (sh.delay > 0) continue;
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2.5;
+      if (sh.trail.length > 1) {
+        ctx.beginPath(); ctx.moveTo(sh.trail[0].x, sh.trail[0].y);
+        for (const tp of sh.trail) ctx.lineTo(tp.x, tp.y);
+        ctx.stroke();
+      }
+      ctx.save(); ctx.translate(sh.x, sh.y);
+      if (sh.kind === 'saw') {
+        ctx.rotate(battle.time * 24);
+        ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.stroke();
+      } else {
+        ctx.fillStyle = sh.color; ctx.beginPath(); ctx.arc(0, 0, sh.kind === 'nuke' ? 9 : 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    for (const br of battle.blastRings) {
+      const a = Math.max(0, br.life / br.maxLife);
+      ctx.save(); ctx.globalAlpha = a * 0.85; ctx.strokeStyle = br.color; ctx.lineWidth = 6 * a;
+      ctx.beginPath(); ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+
+    for (const pt of battle.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color; ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    for (const pop of battle.popups) {
+      ctx.globalAlpha = Math.min(1, pop.life / pop.maxLife * 1.4);
+      ctx.font = `900 ${pop.size}px system-ui, sans-serif`; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color; ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+
+    if (battle.bannerTimer > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.58)'; ctx.fillRect(0, WORLD_H * 0.36, WORLD_W, 56);
+      ctx.fillStyle = '#fde047'; ctx.font = '900 24px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(battle.bannerText, WORLD_W * 0.5, WORLD_H * 0.36 + 36);
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 10. CONTROLS (Drag-to-Aim + Sliders + Big Thumb Buttons + Keyboard)
+  // =========================================================================
+  function clientToWorld(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (cx - r.left) * (WORLD_W / r.width), y: (cy - r.top) * (WORLD_H / r.height) };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!isHumanTurn() || !document.getElementById('overlayBackdrop').classList.contains('hidden')) return;
+    battle.draggingAim = true;
+    canvas.setPointerCapture(e.pointerId);
+    updateDragAim(clientToWorld(e.clientX, e.clientY));
+  });
+  canvas.addEventListener('pointermove', (e) => { if (battle.draggingAim) updateDragAim(clientToWorld(e.clientX, e.clientY)); });
+  const endDrag = () => { battle.draggingAim = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  function updateDragAim(pt) {
+    const u = getActiveUnit();
+    const dx = u.isLeft ? (pt.x - u.x) : (u.x - pt.x);
+    const dy = (u.y - 22) - pt.y;
+    if (dx > 8) {
+      u.aimDeg = Math.max(5, Math.min(85, Math.round(Math.atan2(dy, dx) * 180 / Math.PI)));
+      u.power = Math.max(18, Math.min(100, Math.round(Math.hypot(dx, dy) / 3.4)));
+      syncAimControls();
+    }
+  }
+
+  document.getElementById('rngAngle').oninput = (e) => { getActiveUnit().aimDeg = Number(e.target.value); syncAimControls(); };
+  document.getElementById('rngPower').oninput = (e) => { getActiveUnit().power = Number(e.target.value); syncAimControls(); };
+
+  function bindMove(id, dir) {
+    const el = document.getElementById(id);
+    const go = (e) => { e.preventDefault(); battle.moveDir = dir; };
+    const stop = (e) => { e.preventDefault(); if (battle.moveDir === dir) battle.moveDir = 0; };
+    el.addEventListener('pointerdown', go); el.addEventListener('pointerup', stop);
+    el.addEventListener('pointerleave', stop); el.addEventListener('pointercancel', stop);
+  }
+  bindMove('btnMoveLeft', -1);
+  bindMove('btnMoveRight', 1);
+
+  document.getElementById('btnFire').onclick = () => {
+    if (!isHumanTurn()) return;
+    const u = getActiveUnit();
+    const wId = VEHICLES[u.vId].weapons[u.selectedWepIdx] || 'shell';
+    fireUnitWeapon(u, wId);
+  };
+  document.getElementById('btnMode').onclick = () => open2PSetupModal();
+  document.getElementById('btnSwitchVeh').onclick = () => battle.mode === '2p' ? open2PSetupModal() : openGarageModal('vehicles');
+  document.getElementById('btnGarage').onclick = () => openGarageModal();
+  document.getElementById('btnStages').onclick = () => battle.mode === '2p' ? open2PSetupModal() : openStagesModal();
+  document.getElementById('btnRestart').onclick = () => battle.mode === '2p' ? start2PMatch() : startCampaignStage(battle.stageIdx);
+  document.getElementById('btnMute').onclick = () => { save.muted = !save.muted; persistSave(); updateHUD(); };
+  document.getElementById('btnHudAd').onclick = () => runRewardedAd('Claiming +120 Free Coins...', () => {
+    save.coins += 120; persistSave(); SFX.coin(); closeOverlay(); updateHUD();
+    addPopup(battle.player.x + 60, battle.player.y - 60, '+120 🪙 BONUS!', '#fde047', 18);
+  });
+  const btnInvite = document.getElementById('btnInvite');
+  if (btnInvite) btnInvite.onclick = () => TMA.inviteFriend(() => {
+    if (!save.inviteClaimed) {
+      save.inviteClaimed = true;
+      save.coins += 120;
+      persistSave(); SFX.coin(); updateHUD();
+      addPopup(battle.player.x + 60, battle.player.y - 60, '+120 🪙 INVITE!', '#fde047', 18);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!document.getElementById('overlayBackdrop').classList.contains('hidden')) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') battle.moveDir = -1;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') battle.moveDir = 1;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { const u = getActiveUnit(); u.aimDeg = Math.min(85, u.aimDeg + 2); syncAimControls(); }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { const u = getActiveUnit(); u.aimDeg = Math.max(5, u.aimDeg - 2); syncAimControls(); }
+    if (e.code === 'Space' && !e.repeat && isHumanTurn()) {
+      e.preventDefault();
+      const u = getActiveUnit();
+      fireUnitWeapon(u, VEHICLES[u.vId].weapons[u.selectedWepIdx] || 'shell');
+    }
+    if (e.code === 'KeyR' && !e.repeat) battle.mode === '2p' ? start2PMatch() : startCampaignStage(battle.stageIdx);
+    if (e.code === 'KeyM' && !e.repeat) { save.muted = !save.muted; persistSave(); updateHUD(); }
+  });
+  window.addEventListener('keyup', (e) => {
+    if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && battle.moveDir === -1) battle.moveDir = 0;
+    if ((e.code === 'ArrowRight' || e.code === 'KeyD') && battle.moveDir === 1) battle.moveDir = 0;
+  });
+
+  let lastTs = 0;
+  function loop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.033, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resizeCanvas();
+  startCampaignStage(battle.stageIdx);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
