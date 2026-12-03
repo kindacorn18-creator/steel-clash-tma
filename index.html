@@ -205,7 +205,7 @@
     BOT_USERNAME: 'SteelClashBot',   // Without @
     APP_SHORT_NAME: 'play',              // Mini App short name from @BotFather /newapp
     TADS_WIDGET_ID: 13663,                   // Numeric Widget ID from https://tads.me (Fullscreen)
-    TADS_DEBUG: true,                   // Set true only while testing TADS ads
+    TADS_DEBUG: false,                   // Set true only while testing TADS ads
     DEV_TEST_MODE: false                 // Set true to test rewards locally without Telegram
   };
 
@@ -1320,6 +1320,24 @@
     document.getElementById('ovGar').onclick = () => openGarageModal('upgrades');
   }
 
+  let tadsCtrl = null;
+  let pendingAdReward = null;
+  let adNoticeShown = false;
+
+  function showNoAdNotice(reason) {
+    adNoticeShown = true;
+    openOverlay(`
+      <div class="text-center space-y-3 py-2">
+        <div class="text-3xl">⏳</div>
+        <div class="text-base font-extrabold">No Ads Available Right Now</div>
+        <p class="text-xs text-[var(--muted-foreground)]">${reason || 'Live ad inventory is empty for your region right now or cooling down. Please try again in a moment.'}</p>
+        <button id="ovAdClose" type="button" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-extrabold cursor-pointer">Close</button>
+      </div>
+    `);
+    const c = document.getElementById('ovAdClose');
+    if (c) c.onclick = closeOverlay;
+  }
+
   function runRewardedAd(label, onReward) {
     if (save.vipPack) { onReward(); return; }
     if (TMA_CONFIG.DEV_TEST_MODE) {
@@ -1355,36 +1373,35 @@
         <p class="text-xs text-[var(--muted-foreground)]">Loading rewarded ad...</p>
       </div>
     `);
-    let rewarded = false;
+    adNoticeShown = false;
+    pendingAdReward = onReward;
     try {
-      const ctrl = window.tads.init({
-        widgetId: Number(TMA_CONFIG.TADS_WIDGET_ID),
-        type: 'fullscreen',
-        debug: !!TMA_CONFIG.TADS_DEBUG,
-        onShowReward: () => {
-          if (rewarded) return;
-          rewarded = true;
-          TMA.haptic('win');
-          onReward();
-        },
-        onAdsNotFound: () => {
-          openOverlay(`
-            <div class="text-center space-y-3 py-2">
-              <div class="text-3xl">⏳</div>
-              <div class="text-base font-extrabold">No Ads Available Right Now</div>
-              <p class="text-xs text-[var(--muted-foreground)]">Please try again in a moment.</p>
-              <button id="ovAdClose" type="button" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-extrabold cursor-pointer">Close</button>
-            </div>
-          `);
-          const c = document.getElementById('ovAdClose');
-          if (c) c.onclick = closeOverlay;
+      if (!tadsCtrl) {
+        tadsCtrl = window.tads.init({
+          widgetId: Number(TMA_CONFIG.TADS_WIDGET_ID),
+          type: 'fullscreen',
+          debug: !!TMA_CONFIG.TADS_DEBUG,
+          onShowReward: () => {
+            const cb = pendingAdReward;
+            pendingAdReward = null;
+            if (cb) { TMA.haptic('win'); cb(); }
+          },
+          onAdsNotFound: () => {
+            pendingAdReward = null;
+            showNoAdNotice();
+          }
+        });
+      }
+      tadsCtrl.showAd().catch((err) => {
+        pendingAdReward = null;
+        if (!adNoticeShown) {
+          const msg = err && err.message ? String(err.message) : '';
+          showNoAdNotice(msg ? 'No live ad served (' + msg + '). Please try again in a moment.' : '');
         }
       });
-      ctrl.showAd().catch(() => {
-        closeOverlay();
-      });
     } catch {
-      closeOverlay();
+      pendingAdReward = null;
+      showNoAdNotice();
     }
   }
 
